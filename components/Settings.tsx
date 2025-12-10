@@ -83,51 +83,73 @@ export const Settings: React.FC<SettingsProps> = ({ settings, onChange, disabled
         </select>
       </div>
 
-      {/* Start Range */}
+      {/* Tempo */}
       <div className="flex flex-col">
-        <label className="text-xs font-semibold text-slate-500 uppercase mb-1">Lowest Note</label>
-        <div className="flex space-x-1">
-            <select 
-                disabled={disabled}
-                value={startNote.name}
-                onChange={(e) => handleStartChange('name', e.target.value)}
-                className="w-1/2 border border-slate-300 rounded p-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none disabled:opacity-50"
-            >
-                {NOTE_OPTIONS.map(n => <option key={n} value={n}>{n}</option>)}
-            </select>
-            <select 
-                disabled={disabled}
-                value={startNote.octave}
-                onChange={(e) => handleStartChange('octave', e.target.value)}
-                className="w-1/2 border border-slate-300 rounded p-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none disabled:opacity-50"
-            >
-                {[1, 2, 3, 4, 5, 6].map(n => <option key={n} value={n}>{n}</option>)}
-            </select>
-        </div>
+        <label className="text-xs font-semibold text-slate-500 uppercase mb-1">Tempo ({settings.tempo} BPM)</label>
+        <input 
+            type="range"
+            min="40"
+            max="200"
+            step="5"
+            disabled={disabled}
+            value={settings.tempo}
+            onChange={(e) => handleChange('tempo', parseInt(e.target.value))}
+            className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer disabled:opacity-50"
+        />
       </div>
 
-      {/* End Range */}
-      <div className="flex flex-col">
-        <label className="text-xs font-semibold text-slate-500 uppercase mb-1">Highest Note</label>
-        <div className="flex space-x-1">
-            <select 
-                disabled={disabled}
-                value={endNote.name}
-                onChange={(e) => handleEndChange('name', e.target.value)}
-                className="w-1/2 border border-slate-300 rounded p-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none disabled:opacity-50"
-            >
-                {NOTE_OPTIONS.map(n => <option key={n} value={n}>{n}</option>)}
-            </select>
-            <select 
-                disabled={disabled}
-                value={endNote.octave}
-                onChange={(e) => handleEndChange('octave', e.target.value)}
-                className="w-1/2 border border-slate-300 rounded p-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none disabled:opacity-50"
-            >
-                {[2, 3, 4, 5, 6, 7].map(n => <option key={n} value={n}>{n}</option>)}
-            </select>
-        </div>
+      {/* Range Controls */}
+      <div className="flex flex-col md:col-span-1">
+          {/* Just spacing/layout wrapper if needed, or combine logic */}
+         <div className="grid grid-cols-2 gap-2">
+            {/* Start Range */}
+            <div className="flex flex-col">
+                <label className="text-xs font-semibold text-slate-500 uppercase mb-1">Lowest</label>
+                <div className="flex space-x-1">
+                    <select 
+                        disabled={disabled}
+                        value={startNote.name}
+                        onChange={(e) => handleStartChange('name', e.target.value)}
+                        className="w-1/2 border border-slate-300 rounded p-1 text-xs focus:ring-2 focus:ring-indigo-500 outline-none disabled:opacity-50"
+                    >
+                        {NOTE_OPTIONS.map(n => <option key={n} value={n}>{n}</option>)}
+                    </select>
+                    <select 
+                        disabled={disabled}
+                        value={startNote.octave}
+                        onChange={(e) => handleStartChange('octave', e.target.value)}
+                        className="w-1/2 border border-slate-300 rounded p-1 text-xs focus:ring-2 focus:ring-indigo-500 outline-none disabled:opacity-50"
+                    >
+                        {[1, 2, 3, 4, 5, 6].map(n => <option key={n} value={n}>{n}</option>)}
+                    </select>
+                </div>
+            </div>
+
+            {/* End Range */}
+            <div className="flex flex-col">
+                <label className="text-xs font-semibold text-slate-500 uppercase mb-1">Highest</label>
+                <div className="flex space-x-1">
+                    <select 
+                        disabled={disabled}
+                        value={endNote.name}
+                        onChange={(e) => handleEndChange('name', e.target.value)}
+                        className="w-1/2 border border-slate-300 rounded p-1 text-xs focus:ring-2 focus:ring-indigo-500 outline-none disabled:opacity-50"
+                    >
+                        {NOTE_OPTIONS.map(n => <option key={n} value={n}>{n}</option>)}
+                    </select>
+                    <select 
+                        disabled={disabled}
+                        value={endNote.octave}
+                        onChange={(e) => handleEndChange('octave', e.target.value)}
+                        className="w-1/2 border border-slate-300 rounded p-1 text-xs focus:ring-2 focus:ring-indigo-500 outline-none disabled:opacity-50"
+                    >
+                        {[2, 3, 4, 5, 6, 7].map(n => <option key={n} value={n}>{n}</option>)}
+                    </select>
+                </div>
+            </div>
+         </div>
       </div>
+
     </div>
   );
 };

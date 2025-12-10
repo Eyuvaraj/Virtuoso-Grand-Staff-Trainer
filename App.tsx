@@ -12,7 +12,7 @@ const INITIAL_SETTINGS: GameSettings = {
   bars: 4,
   minMidi: 48, // C3
   maxMidi: 72, // C5
-  tempo: 120
+  tempo: 90
 };
 
 export default function App() {
@@ -23,9 +23,17 @@ export default function App() {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [score, setScore] = useState({ correct: 0, mistakes: 0 });
   const [feedback, setFeedback] = useState<string>("Ready");
+  const [timer, setTimer] = useState(0);
   
-  // Audio Synth
+  // Metronome State
+  const [isMetronomeOn, setIsMetronomeOn] = useState(false);
+  const [metronomeVolume, setMetronomeVolume] = useState(-10); // dB
+
+  // Audio Refs
   const synth = useRef<Tone.PolySynth | null>(null);
+  const metroSynth = useRef<Tone.MembraneSynth | null>(null);
+  const metroLoop = useRef<Tone.Sequence | null>(null);
+  const metroVol = useRef<Tone.Volume | null>(null);
 
   // MIDI Hook
   const { inputs, selectedInputId, setSelectedInputId, lastNote } = useMidi();
@@ -33,14 +41,76 @@ export default function App() {
   // Initialize Audio
   useEffect(() => {
     try {
+        // Main Synth
         synth.current = new Tone.PolySynth(Tone.Synth).toDestination();
+        
+        // Metronome Setup
+        metroVol.current = new Tone.Volume(metronomeVolume).toDestination();
+        metroSynth.current = new Tone.MembraneSynth({
+            pitchDecay: 0.008,
+            octaves: 2,
+            envelope: {
+                attack: 0.0006,
+                decay: 0.1,
+                sustain: 0
+            }
+        }).connect(metroVol.current);
+
+        // Metronome Sequence (4/4 Beat: Strong, Weak, Weak, Weak)
+        // Using "C2" for strong beat, "G1" for weak beats
+        metroLoop.current = new Tone.Sequence((time, note) => {
+             metroSynth.current?.triggerAttackRelease(note, "32n", time);
+        }, ["C2", "G1", "G1", "G1"], "4n");
+
+        metroLoop.current.start(0);
+
     } catch (e) {
-        console.error("Failed to initialize synth", e);
+        console.error("Failed to initialize audio", e);
     }
     return () => {
         synth.current?.dispose();
+        metroLoop.current?.dispose();
+        metroSynth.current?.dispose();
+        metroVol.current?.dispose();
     };
   }, []);
+
+  // Update Metronome Settings
+  useEffect(() => {
+    Tone.Transport.bpm.value = settings.tempo;
+  }, [settings.tempo]);
+
+  useEffect(() => {
+     if (metroVol.current) {
+         metroVol.current.volume.value = metronomeVolume;
+     }
+  }, [metronomeVolume]);
+
+  useEffect(() => {
+    if (active && isMetronomeOn) {
+        if (Tone.Transport.state !== 'started') Tone.Transport.start();
+        // Muting handled by Volume node usually, but stopping Transport is safer for silence
+    } else {
+        Tone.Transport.stop();
+    }
+  }, [active, isMetronomeOn]);
+
+  // Timer Logic
+  useEffect(() => {
+      let interval: any;
+      if (active) {
+          interval = setInterval(() => {
+              setTimer(t => t + 1);
+          }, 1000);
+      }
+      return () => clearInterval(interval);
+  }, [active]);
+
+  const formatTime = (seconds: number) => {
+      const mins = Math.floor(seconds / 60);
+      const secs = seconds % 60;
+      return `${mins}:${secs.toString().padStart(2, '0')}`;
+  };
 
   // Generate Exercise
   const startExercise = useCallback(() => {
@@ -52,6 +122,7 @@ export default function App() {
     setCurrentIndex(0);
     setScore({ correct: 0, mistakes: 0 });
     setFeedback("Start playing!");
+    setTimer(0);
     setActive(true);
 
     if (Tone.context.state !== 'running') {
@@ -140,6 +211,38 @@ export default function App() {
             onChange={setSettings} 
             disabled={active}
         />
+
+        {/* Metronome & Timer Controls */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* Metronome */}
+            <div className="bg-white p-3 rounded-lg shadow-sm border border-slate-200 flex items-center justify-between">
+                <div className="flex items-center space-x-3">
+                    <span className="text-xs font-bold text-slate-400 uppercase">Metronome</span>
+                    <button 
+                        onClick={() => setIsMetronomeOn(!isMetronomeOn)}
+                        className={`px-3 py-1 rounded text-xs font-bold uppercase transition-colors ${isMetronomeOn ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-600'}`}
+                    >
+                        {isMetronomeOn ? 'ON' : 'OFF'}
+                    </button>
+                </div>
+                <div className="flex items-center space-x-2 w-1/2">
+                    <span className="text-xs text-slate-400">Vol</span>
+                    <input 
+                        type="range"
+                        min="-40" max="0" step="1"
+                        value={metronomeVolume}
+                        onChange={(e) => setMetronomeVolume(Number(e.target.value))}
+                        className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer"
+                    />
+                </div>
+            </div>
+
+            {/* Timer Display */}
+            <div className="bg-white p-3 rounded-lg shadow-sm border border-slate-200 flex items-center justify-center space-x-2">
+                <span className="text-xs font-bold text-slate-400 uppercase">Time</span>
+                <span className="text-xl font-mono font-semibold text-slate-700">{formatTime(timer)}</span>
+            </div>
+        </div>
 
         {/* Main Display */}
         <div className="relative">
