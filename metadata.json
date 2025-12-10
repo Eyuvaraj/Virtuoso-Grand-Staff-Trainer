@@ -1,0 +1,5 @@
+{
+  "name": "Virtuoso - Grand Staff Trainer",
+  "description": "A comprehensive sight-reading trainer using real MIDI input, Tone.js audio, and OpenSheetMusicDisplay for notation.",
+  "requestFramePermissions": []
+}
