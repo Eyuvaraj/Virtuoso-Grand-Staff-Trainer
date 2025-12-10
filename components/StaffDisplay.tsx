@@ -12,7 +12,6 @@ export const StaffDisplay: React.FC<StaffDisplayProps> = ({ musicXml, cursorInde
   const containerRef = useRef<HTMLDivElement>(null);
   const osmdRef = useRef<OpenSheetMusicDisplay | null>(null);
   const [isReady, setIsReady] = useState(false);
-  const prevCursorIndex = useRef(0);
 
   // Initialize OSMD
   useEffect(() => {
@@ -41,6 +40,8 @@ export const StaffDisplay: React.FC<StaffDisplayProps> = ({ musicXml, cursorInde
           drawingParameters: "compacttight",
           drawTitle: false,
           drawPartNames: false,
+          // We handle cursor manually via coloring, so we don't need the line
+          followCursor: false, 
         });
 
         osmdRef.current = osmd;
@@ -49,9 +50,8 @@ export const StaffDisplay: React.FC<StaffDisplayProps> = ({ musicXml, cursorInde
             try {
                 await osmd.load(musicXml);
                 osmd.render();
-                osmd.cursor.show();
+                // Do NOT call cursor.show() to hide the vertical bar
                 setIsReady(true);
-                prevCursorIndex.current = 0;
             } catch (e) {
                 console.error("OSMD Load Error", e);
                 setIsReady(false);
@@ -66,7 +66,7 @@ export const StaffDisplay: React.FC<StaffDisplayProps> = ({ musicXml, cursorInde
     }
   }, [musicXml]);
 
-  // Sync Cursor and Color Notes
+  // Sync Colors (Current Note = Blue, Past = Green/Red)
   useEffect(() => {
     if (!osmdRef.current || !isReady) return;
     
@@ -74,61 +74,57 @@ export const StaffDisplay: React.FC<StaffDisplayProps> = ({ musicXml, cursorInde
     if (!cursor) return;
 
     try {
-        // Reset condition
-        if (cursorIndex === 0 && prevCursorIndex.current !== 0) {
-            cursor.reset();
-            cursor.show();
-            prevCursorIndex.current = 0;
-            return;
-        }
+        // Reset cursor to beginning to traverse the whole score
+        cursor.reset();
+        
+        // Iterate through all notes in our state
+        for (let i = 0; i < noteColors.length; i++) {
+             // Safety: stop if OSMD has fewer notes than our state
+             if (cursor.Iterator.EndReached) break;
 
-        // Incremental Update
-        // If we moved forward by 1, color the PREVIOUS note (the one we just played)
-        if (cursorIndex === prevCursorIndex.current + 1) {
-            // We are currently at prevCursorIndex (visually), about to move to cursorIndex.
-            // So we color the notes under the CURRENT cursor before moving.
-            
-            const status = noteColors[prevCursorIndex.current];
-            if (status) {
-                try {
-                    // Use GNotesUnderCursor to get the GraphicalNotes which have access to SVG elements
-                    const gNotes = cursor.GNotesUnderCursor();
-                    if (gNotes && Array.isArray(gNotes)) {
-                        const color = status === 'correct' ? '#4ade80' : '#f43f5e'; // Tailwind green-400 : rose-500
-                        
-                        gNotes.forEach(n => {
-                            // Safety check for SVG element access
-                            try {
-                                // Fix: OSMD method for getting SVG element is getSVGGElement (double G)
-                                const svgElement = n.getSVGGElement();
-                                if (svgElement) {
-                                    svgElement.setAttribute('fill', color);
-                                    // Also set stroke to ensure visibility for hollow notes or stems if needed
-                                    svgElement.setAttribute('stroke', color);
-                                }
-                            } catch (elemErr) {
-                                console.warn("Could not color individual note element", elemErr);
-                            }
-                        });
+             // Access Graphical Notes (SVG elements)
+             // Check if function exists to avoid crash
+             if (typeof cursor.GNotesUnderCursor === 'function') {
+                const gNotes = cursor.GNotesUnderCursor();
+                
+                if (gNotes && Array.isArray(gNotes)) {
+                    const status = noteColors[i];
+                    let color = '#000000'; // Default Black
+
+                    // Logic:
+                    // Index < cursorIndex : Processed (Green/Red)
+                    // Index === cursorIndex : Current Target (Blue)
+                    // Index > cursorIndex : Future (Black)
+
+                    if (i < cursorIndex) {
+                         if (status === 'correct') color = '#4ade80'; // Tailwind green-400
+                         else if (status === 'wrong') color = '#fb7185'; // Tailwind rose-400
+                    } else if (i === cursorIndex) {
+                         color = '#60a5fa'; // Tailwind blue-400 (Active Target)
                     }
-                } catch (gNoteErr) {
-                    console.warn("Error accessing GNotesUnderCursor", gNoteErr);
-                }
-            }
 
-            cursor.next();
-            prevCursorIndex.current = cursorIndex;
-        } 
-        // Fallback for non-incremental jumps
-        else if (cursorIndex !== prevCursorIndex.current) {
-            cursor.reset();
-            for(let i=0; i<cursorIndex; i++) {
-                 cursor.next();
-            }
-            prevCursorIndex.current = cursorIndex;
+                    gNotes.forEach(n => {
+                        try {
+                            // getSVGGElement returns the group <g> or element
+                            const svgEl = (n as any).getSVGGElement();
+                            if (svgEl) {
+                                svgEl.setAttribute('fill', color);
+                                // Setting stroke ensures stems/hollow notes are also colored
+                                svgEl.setAttribute('stroke', color);
+                            }
+                        } catch (elemErr) {
+                            console.warn("Could not access note SVG element", elemErr);
+                        }
+                    });
+                }
+             }
+
+             // Move to next note
+             cursor.next();
         }
+
     } catch (err) {
-        console.error("Error updating cursor/coloring notes", err);
+        console.error("Error updating note colors", err);
     }
 
   }, [cursorIndex, isReady, noteColors]);

@@ -53,7 +53,7 @@ export default function App() {
     setMusicXml(xml);
     setCurrentIndex(0);
     setScore({ correct: 0, mistakes: 0 });
-    setFeedback("Play the highlighted note!");
+    setFeedback("Play the Blue note!");
     setNoteColors(new Array(newNotes.length).fill('pending'));
     setActive(true);
 
@@ -94,15 +94,7 @@ export default function App() {
     }));
 
     // Feedback Text
-    let playedNoteName = "?";
-    try {
-        playedNoteName = Tone.Frequency(lastNote.note, "midi").toNote();
-    } catch(e) {}
-
-    setFeedback(isCorrect 
-        ? "Correct!" 
-        : `Missed! Expected ${targetNote.name}, got ${playedNoteName}`
-    );
+    setFeedback(isCorrect ? "Good!" : "Oops!");
 
     // Update Color Status for current index
     setNoteColors(prev => {
