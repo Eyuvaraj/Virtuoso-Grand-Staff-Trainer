@@ -27,11 +27,7 @@ export const StaffDisplay: React.FC<StaffDisplayProps> = ({ musicXml, cursorInde
 
     // Cleanup previous instance
     if (osmdRef.current) {
-      try {
-        containerRef.current.innerHTML = '';
-      } catch (e) {
-        console.warn("Cleanup error", e);
-      }
+      containerRef.current.innerHTML = '';
       osmdRef.current = null;
     }
 
@@ -44,15 +40,12 @@ export const StaffDisplay: React.FC<StaffDisplayProps> = ({ musicXml, cursorInde
           drawTitle: false,
           drawPartNames: false,
           followCursor: true, 
-        });
-
-        // Configure cursor explicitly
-        osmd.setOptions({
-            cursorsOptions: [{
-                type: 0, // Standard vertical line
-                color: "#4f46e5", // Indigo-600
-                alpha: 0.6,
-            }]
+          // Explicitly set cursor options
+          cursorsOptions: [{
+            type: 0, // Standard vertical line
+            color: "#4f46e5", // Indigo-600
+            alpha: 0.6,
+          }] as any
         });
 
         osmdRef.current = osmd;
@@ -113,9 +106,14 @@ export const StaffDisplay: React.FC<StaffDisplayProps> = ({ musicXml, cursorInde
         }
         
         cursor.show();
-        
-        // Ensure cursor is correctly scrolled into view or positioned if needed
-        // (followCursor: true in options handles most of this)
+        cursor.update(); // Crucial: Explicitly update visual position
+
+        // Force visibility and z-index on the cursor element
+        if (cursor.cursorElement) {
+            cursor.cursorElement.style.display = 'block';
+            cursor.cursorElement.style.zIndex = '50';
+            cursor.cursorElement.style.opacity = '1';
+        }
 
     } catch (err) {
         console.error("Cursor Error", err);
