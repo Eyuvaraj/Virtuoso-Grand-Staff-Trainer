@@ -1,14 +1,13 @@
+
 import React, { useEffect, useRef, useState } from 'react';
 import { OpenSheetMusicDisplay } from 'opensheetmusicdisplay';
-import { NoteStatus } from '../types';
 
 interface StaffDisplayProps {
   musicXml: string;
   cursorIndex: number; 
-  noteColors: NoteStatus[];
 }
 
-export const StaffDisplay: React.FC<StaffDisplayProps> = ({ musicXml, cursorIndex, noteColors }) => {
+export const StaffDisplay: React.FC<StaffDisplayProps> = ({ musicXml, cursorIndex }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const osmdRef = useRef<OpenSheetMusicDisplay | null>(null);
   const [isReady, setIsReady] = useState(false);
@@ -46,7 +45,7 @@ export const StaffDisplay: React.FC<StaffDisplayProps> = ({ musicXml, cursorInde
           drawingParameters: "compacttight",
           drawTitle: false,
           drawPartNames: false,
-          followCursor: false, // We handle cursor manually via coloring
+          followCursor: true, // Enable default cursor
         });
 
         osmdRef.current = osmd;
@@ -54,7 +53,8 @@ export const StaffDisplay: React.FC<StaffDisplayProps> = ({ musicXml, cursorInde
         const loadScore = async () => {
             try {
                 await osmd.load(musicXml);
-                // Initial render will be handled by the pagination effect
+                osmd.render(); // Initial render
+                osmd.cursor.show();
                 setIsReady(true);
             } catch (e) {
                 console.error("OSMD Load Error", e);
@@ -67,16 +67,16 @@ export const StaffDisplay: React.FC<StaffDisplayProps> = ({ musicXml, cursorInde
     }
   }, [musicXml]);
 
-  // Handle Pagination & Coloring
+  // Handle Pagination & Cursor Movement
   useEffect(() => {
     if (!osmdRef.current || !isReady) return;
 
     const osmd = osmdRef.current;
     
     // Calculate which page we should be on
-    // If cursorIndex is at the end (finished), keep showing the last page
-    const effectiveIndex = Math.min(cursorIndex, noteColors.length - 1);
-    const targetPage = Math.max(0, Math.floor(effectiveIndex / NOTES_PER_PAGE));
+    // Use a simpler mapping assuming 4 notes per bar constant
+    // If the XML structure varies, this might need to use OSMD's internal iterators more deeply
+    const targetPage = Math.max(0, Math.floor(cursorIndex / NOTES_PER_PAGE));
 
     // 1. Handle Rendering (Pagination)
     if (lastRenderedPage.current !== targetPage) {
@@ -95,68 +95,24 @@ export const StaffDisplay: React.FC<StaffDisplayProps> = ({ musicXml, cursorInde
         }
     }
 
-    // 2. Handle Coloring
-    // We must iterate through the entire score model to keep our 'noteIdx' in sync with 'cursorIndex'
-    // even if some measures are not currently drawn.
-    const cursor = osmd.cursor;
-    if (!cursor) return;
-
+    // 2. Move Cursor
     try {
+        const cursor = osmd.cursor;
         cursor.reset();
         
-        let noteIdx = 0;
-        
-        // Iterate while there are notes in the music XML model
-        while (!cursor.Iterator.EndReached) {
-             // Stop if we exceeded our data (sanity check)
-             if (noteIdx >= noteColors.length) break;
-
-             // Only attempt to color if the notes are visually rendered (on current page)
-             // GNotesUnderCursor() returns the graphical elements. If the measure isn't drawn, this should be empty/null.
-             let gNotes: any[] = [];
-             try {
-                // Ensure function exists
-                if (typeof cursor.GNotesUnderCursor === 'function') {
-                    gNotes = cursor.GNotesUnderCursor();
-                }
-             } catch (err) {
-                 // Ignore errors if cursor is in weird state
-             }
-
-             if (gNotes && gNotes.length > 0) {
-                 // Determine Color
-                 let color = '#000000'; // Default Black (Future)
-                 
-                 if (noteIdx < cursorIndex) {
-                     // Past Notes
-                     color = noteColors[noteIdx] === 'correct' ? '#4ade80' : '#fb7185'; // Green-400 : Rose-400
-                 } else if (noteIdx === cursorIndex) {
-                     // Current Target
-                     color = '#3b82f6'; // Blue-500
-                 }
-
-                 // Apply Color
-                 gNotes.forEach(n => {
-                     try {
-                         const svgEl = (n as any).getSVGGElement();
-                         if (svgEl) {
-                             svgEl.setAttribute('fill', color);
-                             svgEl.setAttribute('stroke', color);
-                         }
-                     } catch (e) { /* Ignore SVG access errors */ }
-                 });
-             }
-
-             cursor.next();
-             noteIdx++;
+        // Fast-forward cursor to current index
+        for (let i = 0; i < cursorIndex; i++) {
+            if (!cursor.Iterator.EndReached) {
+                cursor.next();
+            }
         }
-
+        
+        cursor.show();
     } catch (err) {
-        console.error("Coloring Error", err);
+        console.error("Cursor Error", err);
     }
 
-  }, [cursorIndex, noteColors, isReady, isReady]); 
-  // Added isReady twice just to force update if needed, but dependency logic is sound.
+  }, [cursorIndex, isReady]);
 
   return (
     <div className="w-full bg-white rounded-xl shadow-md p-4 overflow-hidden relative min-h-[350px]">

@@ -1,10 +1,11 @@
+
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import * as Tone from 'tone';
 import { Settings } from './components/Settings';
 import { StaffDisplay } from './components/StaffDisplay';
 import { useMidi } from './services/midiService';
 import { generateExercise, generateMusicXML } from './services/musicLogic';
-import { GameSettings, NoteDefinition, NoteStatus } from './types';
+import { GameSettings, NoteDefinition } from './types';
 
 const INITIAL_SETTINGS: GameSettings = {
   keySignature: "C",
@@ -22,9 +23,6 @@ export default function App() {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [score, setScore] = useState({ correct: 0, mistakes: 0 });
   const [feedback, setFeedback] = useState<string>("Ready");
-  
-  // Track status of each note for coloring
-  const [noteColors, setNoteColors] = useState<NoteStatus[]>([]);
   
   // Audio Synth
   const synth = useRef<Tone.PolySynth | null>(null);
@@ -53,8 +51,7 @@ export default function App() {
     setMusicXml(xml);
     setCurrentIndex(0);
     setScore({ correct: 0, mistakes: 0 });
-    setFeedback("Play the Blue note!");
-    setNoteColors(new Array(newNotes.length).fill('pending'));
+    setFeedback("Start playing!");
     setActive(true);
 
     if (Tone.context.state !== 'running') {
@@ -95,13 +92,6 @@ export default function App() {
 
     // Feedback Text
     setFeedback(isCorrect ? "Correct!" : "Missed!");
-
-    // Update Color Status for current index
-    setNoteColors(prev => {
-        const newColors = [...prev];
-        newColors[currentIndex] = isCorrect ? 'correct' : 'wrong';
-        return newColors;
-    });
 
     // Advance to next note regardless of correctness
     if (currentIndex + 1 >= notes.length) {
@@ -157,7 +147,6 @@ export default function App() {
                 <StaffDisplay 
                     musicXml={musicXml} 
                     cursorIndex={currentIndex} 
-                    noteColors={noteColors}
                 />
             )}
             

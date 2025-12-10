@@ -1,3 +1,4 @@
+
 export type NoteName = "C" | "D" | "E" | "F" | "G" | "A" | "B";
 export type Accidental = "#" | "b" | "";
 
@@ -16,8 +17,6 @@ export interface GameSettings {
   maxMidi: number; // End note (e.g., 72 for C5)
   tempo: number;
 }
-
-export type NoteStatus = 'pending' | 'correct' | 'wrong';
 
 export const KEYS = [
   { label: "C Major", value: "C", sharps: 0, flats: 0 },
