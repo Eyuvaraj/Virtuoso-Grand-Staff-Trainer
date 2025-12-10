@@ -34,7 +34,11 @@ export default function App() {
 
   // Initialize Audio
   useEffect(() => {
-    synth.current = new Tone.PolySynth(Tone.Synth).toDestination();
+    try {
+        synth.current = new Tone.PolySynth(Tone.Synth).toDestination();
+    } catch (e) {
+        console.error("Failed to initialize synth", e);
+    }
     return () => {
         synth.current?.dispose();
     };
@@ -54,7 +58,7 @@ export default function App() {
     setActive(true);
 
     if (Tone.context.state !== 'running') {
-        Tone.start();
+        Tone.start().catch(e => console.warn("Tone start failed", e));
     }
   }, [settings]);
 
@@ -68,10 +72,18 @@ export default function App() {
   useEffect(() => {
     if (!active || !lastNote || currentIndex >= notes.length) return;
 
+    // Safety check for lastNote data
+    if (typeof lastNote.note !== 'number' || isNaN(lastNote.note)) return;
+
     const targetNote = notes[currentIndex];
     
     // Play user input sound
-    synth.current?.triggerAttackRelease(Tone.Frequency(lastNote.note, "midi").toNote(), "8n");
+    try {
+        const noteName = Tone.Frequency(lastNote.note, "midi").toNote();
+        synth.current?.triggerAttackRelease(noteName, "8n");
+    } catch (e) {
+        console.warn("Audio feedback failed", e);
+    }
 
     const isCorrect = lastNote.note === targetNote.midi;
 
@@ -82,9 +94,14 @@ export default function App() {
     }));
 
     // Feedback Text
+    let playedNoteName = "?";
+    try {
+        playedNoteName = Tone.Frequency(lastNote.note, "midi").toNote();
+    } catch(e) {}
+
     setFeedback(isCorrect 
         ? "Correct!" 
-        : `Missed! Expected ${targetNote.name}, got ${Tone.Frequency(lastNote.note, "midi").toNote()}`
+        : `Missed! Expected ${targetNote.name}, got ${playedNoteName}`
     );
 
     // Update Color Status for current index
@@ -104,11 +121,6 @@ export default function App() {
     }
     
   }, [lastNote]); 
-  // Dependency note: We rely on `lastNote` changing to trigger this. 
-  // `currentIndex` and `notes` are in closure but `lastNote` update implies a new event.
-  // We exclude `active` and `notes` from deps to prevent re-runs on other state changes, 
-  // but strictly `lastNote` is the trigger. 
-  // However, ESLint usually warns. To be safe, checking `active` inside is good.
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col items-center py-8 px-4">

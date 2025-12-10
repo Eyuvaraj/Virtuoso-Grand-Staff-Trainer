@@ -138,11 +138,11 @@ export const generateMusicXML = (notes: NoteDefinition[], key: string): string =
             const step = note.name.replace(/[#b]/, '');
             const alter = note.name.includes('#') ? 1 : note.name.includes('b') ? -1 : 0;
             
-            // Note: For proper grand staff in OSMD without voices explicitly defined per staff,
-            // relying on <staff> usually works but sometimes requires explicit voice.
-            // We assign voice 1 to staff 1 and voice 5 to staff 2 (arbitrary separation standard in some exports)
-            // or just Keep voice 1 and rely on staff.
-            
+            // Critical Fix for OSMD Grand Staff:
+            // Explicitly assign Voice 1 to Staff 1 (Treble) and Voice 5 to Staff 2 (Bass).
+            // This prevents OSMD from merging notes onto the wrong staff and drawing excessive ledger lines.
+            const voice = note.staff === 1 ? 1 : 5;
+
             xml += `      <note>
         <pitch>
           <step>${step}</step>
@@ -150,6 +150,7 @@ export const generateMusicXML = (notes: NoteDefinition[], key: string): string =
           <octave>${note.octave}</octave>
         </pitch>
         <duration>1</duration>
+        <voice>${voice}</voice>
         <type>quarter</type>
         <staff>${note.staff}</staff>
       </note>\n`;

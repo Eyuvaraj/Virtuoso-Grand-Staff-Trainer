@@ -20,7 +20,11 @@ export const StaffDisplay: React.FC<StaffDisplayProps> = ({ musicXml, cursorInde
 
     // Cleanup previous instance
     if (osmdRef.current) {
-      containerRef.current.innerHTML = '';
+      try {
+        containerRef.current.innerHTML = '';
+      } catch (e) {
+        console.warn("Cleanup error", e);
+      }
       osmdRef.current = null;
     }
 
@@ -30,30 +34,35 @@ export const StaffDisplay: React.FC<StaffDisplayProps> = ({ musicXml, cursorInde
         return;
     }
 
-    const osmd = new OpenSheetMusicDisplay(containerRef.current, {
-      autoResize: true,
-      backend: "svg",
-      drawingParameters: "compacttight",
-      drawTitle: false,
-      drawPartNames: false,
-    });
+    try {
+        const osmd = new OpenSheetMusicDisplay(containerRef.current, {
+          autoResize: true,
+          backend: "svg",
+          drawingParameters: "compacttight",
+          drawTitle: false,
+          drawPartNames: false,
+        });
 
-    osmdRef.current = osmd;
+        osmdRef.current = osmd;
 
-    const loadScore = async () => {
-        try {
-            await osmd.load(musicXml);
-            osmd.render();
-            osmd.cursor.show();
-            setIsReady(true);
-            prevCursorIndex.current = 0;
-        } catch (e) {
-            console.error("OSMD Load Error", e);
+        const loadScore = async () => {
+            try {
+                await osmd.load(musicXml);
+                osmd.render();
+                osmd.cursor.show();
+                setIsReady(true);
+                prevCursorIndex.current = 0;
+            } catch (e) {
+                console.error("OSMD Load Error", e);
+                setIsReady(false);
+            }
+        };
+
+        if (musicXml) {
+            loadScore();
         }
-    };
-
-    if (musicXml) {
-        loadScore();
+    } catch (e) {
+        console.error("OSMD Initialization Error", e);
     }
   }, [musicXml]);
 
@@ -64,49 +73,62 @@ export const StaffDisplay: React.FC<StaffDisplayProps> = ({ musicXml, cursorInde
     const cursor = osmdRef.current.cursor;
     if (!cursor) return;
 
-    // Reset condition
-    if (cursorIndex === 0 && prevCursorIndex.current !== 0) {
-        cursor.reset();
-        cursor.show();
-        prevCursorIndex.current = 0;
-        return;
-    }
+    try {
+        // Reset condition
+        if (cursorIndex === 0 && prevCursorIndex.current !== 0) {
+            cursor.reset();
+            cursor.show();
+            prevCursorIndex.current = 0;
+            return;
+        }
 
-    // Incremental Update
-    // If we moved forward by 1, color the PREVIOUS note (the one we just played)
-    if (cursorIndex === prevCursorIndex.current + 1) {
-        // We are currently at prevCursorIndex (visually), about to move to cursorIndex.
-        // So we color the notes under the CURRENT cursor before moving.
-        
-        const status = noteColors[prevCursorIndex.current];
-        if (status) {
-            // Use GNotesUnderCursor to get the GraphicalNotes which have access to SVG elements
-            const gNotes = cursor.GNotesUnderCursor();
-            if (gNotes) {
-                const color = status === 'correct' ? '#4ade80' : '#f43f5e'; // Tailwind green-400 : rose-500
-                
-                gNotes.forEach(n => {
-                    // Color the note head
-                    const svgElement = n.getSVGElement();
-                    if (svgElement) {
-                        svgElement.setAttribute('fill', color);
-                        // Also set stroke to ensure visibility for hollow notes or stems if needed
-                        svgElement.setAttribute('stroke', color);
+        // Incremental Update
+        // If we moved forward by 1, color the PREVIOUS note (the one we just played)
+        if (cursorIndex === prevCursorIndex.current + 1) {
+            // We are currently at prevCursorIndex (visually), about to move to cursorIndex.
+            // So we color the notes under the CURRENT cursor before moving.
+            
+            const status = noteColors[prevCursorIndex.current];
+            if (status) {
+                try {
+                    // Use GNotesUnderCursor to get the GraphicalNotes which have access to SVG elements
+                    const gNotes = cursor.GNotesUnderCursor();
+                    if (gNotes && Array.isArray(gNotes)) {
+                        const color = status === 'correct' ? '#4ade80' : '#f43f5e'; // Tailwind green-400 : rose-500
+                        
+                        gNotes.forEach(n => {
+                            // Safety check for SVG element access
+                            try {
+                                // Fix: OSMD method for getting SVG element is getSVGGElement (double G)
+                                const svgElement = n.getSVGGElement();
+                                if (svgElement) {
+                                    svgElement.setAttribute('fill', color);
+                                    // Also set stroke to ensure visibility for hollow notes or stems if needed
+                                    svgElement.setAttribute('stroke', color);
+                                }
+                            } catch (elemErr) {
+                                console.warn("Could not color individual note element", elemErr);
+                            }
+                        });
                     }
-                });
+                } catch (gNoteErr) {
+                    console.warn("Error accessing GNotesUnderCursor", gNoteErr);
+                }
             }
-        }
 
-        cursor.next();
-        prevCursorIndex.current = cursorIndex;
-    } 
-    // Fallback for non-incremental jumps (shouldn't happen often in this app flow)
-    else if (cursorIndex !== prevCursorIndex.current) {
-        cursor.reset();
-        for(let i=0; i<cursorIndex; i++) {
-             cursor.next();
+            cursor.next();
+            prevCursorIndex.current = cursorIndex;
+        } 
+        // Fallback for non-incremental jumps
+        else if (cursorIndex !== prevCursorIndex.current) {
+            cursor.reset();
+            for(let i=0; i<cursorIndex; i++) {
+                 cursor.next();
+            }
+            prevCursorIndex.current = cursorIndex;
         }
-        prevCursorIndex.current = cursorIndex;
+    } catch (err) {
+        console.error("Error updating cursor/coloring notes", err);
     }
 
   }, [cursorIndex, isReady, noteColors]);
