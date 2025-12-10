@@ -1,4 +1,3 @@
-
 import React, { useEffect, useRef, useState } from 'react';
 import { OpenSheetMusicDisplay } from 'opensheetmusicdisplay';
 
@@ -42,10 +41,18 @@ export const StaffDisplay: React.FC<StaffDisplayProps> = ({ musicXml, cursorInde
         const osmd = new OpenSheetMusicDisplay(containerRef.current, {
           autoResize: true,
           backend: "svg",
-          drawingParameters: "compacttight",
           drawTitle: false,
           drawPartNames: false,
-          followCursor: true, // Enable default cursor
+          followCursor: true, 
+        });
+
+        // Configure cursor explicitly
+        osmd.setOptions({
+            cursorsOptions: [{
+                type: 0, // Standard vertical line
+                color: "#4f46e5", // Indigo-600
+                alpha: 0.6,
+            }]
         });
 
         osmdRef.current = osmd;
@@ -74,8 +81,6 @@ export const StaffDisplay: React.FC<StaffDisplayProps> = ({ musicXml, cursorInde
     const osmd = osmdRef.current;
     
     // Calculate which page we should be on
-    // Use a simpler mapping assuming 4 notes per bar constant
-    // If the XML structure varies, this might need to use OSMD's internal iterators more deeply
     const targetPage = Math.max(0, Math.floor(cursorIndex / NOTES_PER_PAGE));
 
     // 1. Handle Rendering (Pagination)
@@ -108,6 +113,10 @@ export const StaffDisplay: React.FC<StaffDisplayProps> = ({ musicXml, cursorInde
         }
         
         cursor.show();
+        
+        // Ensure cursor is correctly scrolled into view or positioned if needed
+        // (followCursor: true in options handles most of this)
+
     } catch (err) {
         console.error("Cursor Error", err);
     }
@@ -117,7 +126,7 @@ export const StaffDisplay: React.FC<StaffDisplayProps> = ({ musicXml, cursorInde
   return (
     <div className="w-full bg-white rounded-xl shadow-md p-4 overflow-hidden relative min-h-[350px]">
         {!isReady && (
-            <div className="absolute inset-0 flex items-center justify-center text-slate-400 animate-pulse">
+            <div className="absolute inset-0 flex items-center justify-center text-slate-400 animate-pulse bg-white z-10">
                 Loading Score...
             </div>
         )}
