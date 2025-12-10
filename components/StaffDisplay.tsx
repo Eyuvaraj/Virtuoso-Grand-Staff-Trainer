@@ -18,9 +18,16 @@ export const StaffDisplay: React.FC<StaffDisplayProps> = ({ musicXml, cursorInde
   useEffect(() => {
     if (!containerRef.current) return;
 
+    // Cleanup previous instance
     if (osmdRef.current) {
       containerRef.current.innerHTML = '';
       osmdRef.current = null;
+    }
+
+    // Safety: ensure OpenSheetMusicDisplay is loaded
+    if (!OpenSheetMusicDisplay) {
+        console.error("OpenSheetMusicDisplay library not loaded");
+        return;
     }
 
     const osmd = new OpenSheetMusicDisplay(containerRef.current, {
@@ -45,7 +52,9 @@ export const StaffDisplay: React.FC<StaffDisplayProps> = ({ musicXml, cursorInde
         }
     };
 
-    loadScore();
+    if (musicXml) {
+        loadScore();
+    }
   }, [musicXml]);
 
   // Sync Cursor and Color Notes
@@ -53,6 +62,7 @@ export const StaffDisplay: React.FC<StaffDisplayProps> = ({ musicXml, cursorInde
     if (!osmdRef.current || !isReady) return;
     
     const cursor = osmdRef.current.cursor;
+    if (!cursor) return;
 
     // Reset condition
     if (cursorIndex === 0 && prevCursorIndex.current !== 0) {
@@ -71,18 +81,20 @@ export const StaffDisplay: React.FC<StaffDisplayProps> = ({ musicXml, cursorInde
         const status = noteColors[prevCursorIndex.current];
         if (status) {
             // Use GNotesUnderCursor to get the GraphicalNotes which have access to SVG elements
-            const gNotes = cursor.GNotesUnderCursor;
-            const color = status === 'correct' ? '#4ade80' : '#f43f5e'; // Tailwind green-400 : rose-500
-            
-            gNotes.forEach(n => {
-                // Color the note head
-                const svgElement = n.getSVGElement();
-                if (svgElement) {
-                    svgElement.setAttribute('fill', color);
-                    // Also set stroke to ensure visibility for hollow notes or stems if needed
-                    svgElement.setAttribute('stroke', color);
-                }
-            });
+            const gNotes = cursor.GNotesUnderCursor();
+            if (gNotes) {
+                const color = status === 'correct' ? '#4ade80' : '#f43f5e'; // Tailwind green-400 : rose-500
+                
+                gNotes.forEach(n => {
+                    // Color the note head
+                    const svgElement = n.getSVGElement();
+                    if (svgElement) {
+                        svgElement.setAttribute('fill', color);
+                        // Also set stroke to ensure visibility for hollow notes or stems if needed
+                        svgElement.setAttribute('stroke', color);
+                    }
+                });
+            }
         }
 
         cursor.next();
@@ -92,8 +104,6 @@ export const StaffDisplay: React.FC<StaffDisplayProps> = ({ musicXml, cursorInde
     else if (cursorIndex !== prevCursorIndex.current) {
         cursor.reset();
         for(let i=0; i<cursorIndex; i++) {
-             // We won't color retroactively here to save performance, 
-             // but we could iterate noteColors if needed.
              cursor.next();
         }
         prevCursorIndex.current = cursorIndex;
@@ -108,7 +118,7 @@ export const StaffDisplay: React.FC<StaffDisplayProps> = ({ musicXml, cursorInde
                 Generating Score...
             </div>
         )}
-      <div ref={containerRef} className="w-full" />
+      <div ref={containerRef} className="w-full h-full" />
     </div>
   );
 };
