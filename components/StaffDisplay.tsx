@@ -12,10 +12,20 @@ export const StaffDisplay: React.FC<StaffDisplayProps> = ({ musicXml, cursorInde
   const containerRef = useRef<HTMLDivElement>(null);
   const osmdRef = useRef<OpenSheetMusicDisplay | null>(null);
   const [isReady, setIsReady] = useState(false);
+  const lastRenderedPage = useRef<number>(-1);
 
-  // Initialize OSMD
+  // Constants for Pagination
+  const NOTES_PER_BAR = 4;
+  const BARS_PER_PAGE = 8; // 2 systems of 4 bars usually
+  const NOTES_PER_PAGE = NOTES_PER_BAR * BARS_PER_PAGE;
+
+  // Initialize OSMD when XML changes
   useEffect(() => {
-    if (!containerRef.current) return;
+    if (!containerRef.current || !musicXml) return;
+
+    // Reset page tracking
+    lastRenderedPage.current = -1;
+    setIsReady(false);
 
     // Cleanup previous instance
     if (osmdRef.current) {
@@ -27,11 +37,7 @@ export const StaffDisplay: React.FC<StaffDisplayProps> = ({ musicXml, cursorInde
       osmdRef.current = null;
     }
 
-    // Safety: ensure OpenSheetMusicDisplay is loaded
-    if (!OpenSheetMusicDisplay) {
-        console.error("OpenSheetMusicDisplay library not loaded");
-        return;
-    }
+    if (!OpenSheetMusicDisplay) return;
 
     try {
         const osmd = new OpenSheetMusicDisplay(containerRef.current, {
@@ -40,8 +46,7 @@ export const StaffDisplay: React.FC<StaffDisplayProps> = ({ musicXml, cursorInde
           drawingParameters: "compacttight",
           drawTitle: false,
           drawPartNames: false,
-          // We handle cursor manually via coloring, so we don't need the line
-          followCursor: false, 
+          followCursor: false, // We handle cursor manually via coloring
         });
 
         osmdRef.current = osmd;
@@ -49,91 +54,115 @@ export const StaffDisplay: React.FC<StaffDisplayProps> = ({ musicXml, cursorInde
         const loadScore = async () => {
             try {
                 await osmd.load(musicXml);
-                osmd.render();
-                // Do NOT call cursor.show() to hide the vertical bar
+                // Initial render will be handled by the pagination effect
                 setIsReady(true);
             } catch (e) {
                 console.error("OSMD Load Error", e);
-                setIsReady(false);
             }
         };
 
-        if (musicXml) {
-            loadScore();
-        }
+        loadScore();
     } catch (e) {
         console.error("OSMD Initialization Error", e);
     }
   }, [musicXml]);
 
-  // Sync Colors (Current Note = Blue, Past = Green/Red)
+  // Handle Pagination & Coloring
   useEffect(() => {
     if (!osmdRef.current || !isReady) return;
+
+    const osmd = osmdRef.current;
     
-    const cursor = osmdRef.current.cursor;
+    // Calculate which page we should be on
+    // If cursorIndex is at the end (finished), keep showing the last page
+    const effectiveIndex = Math.min(cursorIndex, noteColors.length - 1);
+    const targetPage = Math.max(0, Math.floor(effectiveIndex / NOTES_PER_PAGE));
+
+    // 1. Handle Rendering (Pagination)
+    if (lastRenderedPage.current !== targetPage) {
+        try {
+            const startMeasure = (targetPage * BARS_PER_PAGE) + 1; // 1-based
+            const endMeasure = startMeasure + BARS_PER_PAGE - 1;
+
+            osmd.setOptions({
+                drawFromMeasureNumber: startMeasure,
+                drawUpToMeasureNumber: endMeasure
+            });
+            osmd.render();
+            lastRenderedPage.current = targetPage;
+        } catch (e) {
+            console.error("OSMD Render Error", e);
+        }
+    }
+
+    // 2. Handle Coloring
+    // We must iterate through the entire score model to keep our 'noteIdx' in sync with 'cursorIndex'
+    // even if some measures are not currently drawn.
+    const cursor = osmd.cursor;
     if (!cursor) return;
 
     try {
-        // Reset cursor to beginning to traverse the whole score
         cursor.reset();
         
-        // Iterate through all notes in our state
-        for (let i = 0; i < noteColors.length; i++) {
-             // Safety: stop if OSMD has fewer notes than our state
-             if (cursor.Iterator.EndReached) break;
+        let noteIdx = 0;
+        
+        // Iterate while there are notes in the music XML model
+        while (!cursor.Iterator.EndReached) {
+             // Stop if we exceeded our data (sanity check)
+             if (noteIdx >= noteColors.length) break;
 
-             // Access Graphical Notes (SVG elements)
-             // Check if function exists to avoid crash
-             if (typeof cursor.GNotesUnderCursor === 'function') {
-                const gNotes = cursor.GNotesUnderCursor();
-                
-                if (gNotes && Array.isArray(gNotes)) {
-                    const status = noteColors[i];
-                    let color = '#000000'; // Default Black
-
-                    // Logic:
-                    // Index < cursorIndex : Processed (Green/Red)
-                    // Index === cursorIndex : Current Target (Blue)
-                    // Index > cursorIndex : Future (Black)
-
-                    if (i < cursorIndex) {
-                         if (status === 'correct') color = '#4ade80'; // Tailwind green-400
-                         else if (status === 'wrong') color = '#fb7185'; // Tailwind rose-400
-                    } else if (i === cursorIndex) {
-                         color = '#60a5fa'; // Tailwind blue-400 (Active Target)
-                    }
-
-                    gNotes.forEach(n => {
-                        try {
-                            // getSVGGElement returns the group <g> or element
-                            const svgEl = (n as any).getSVGGElement();
-                            if (svgEl) {
-                                svgEl.setAttribute('fill', color);
-                                // Setting stroke ensures stems/hollow notes are also colored
-                                svgEl.setAttribute('stroke', color);
-                            }
-                        } catch (elemErr) {
-                            console.warn("Could not access note SVG element", elemErr);
-                        }
-                    });
+             // Only attempt to color if the notes are visually rendered (on current page)
+             // GNotesUnderCursor() returns the graphical elements. If the measure isn't drawn, this should be empty/null.
+             let gNotes: any[] = [];
+             try {
+                // Ensure function exists
+                if (typeof cursor.GNotesUnderCursor === 'function') {
+                    gNotes = cursor.GNotesUnderCursor();
                 }
+             } catch (err) {
+                 // Ignore errors if cursor is in weird state
              }
 
-             // Move to next note
+             if (gNotes && gNotes.length > 0) {
+                 // Determine Color
+                 let color = '#000000'; // Default Black (Future)
+                 
+                 if (noteIdx < cursorIndex) {
+                     // Past Notes
+                     color = noteColors[noteIdx] === 'correct' ? '#4ade80' : '#fb7185'; // Green-400 : Rose-400
+                 } else if (noteIdx === cursorIndex) {
+                     // Current Target
+                     color = '#3b82f6'; // Blue-500
+                 }
+
+                 // Apply Color
+                 gNotes.forEach(n => {
+                     try {
+                         const svgEl = (n as any).getSVGGElement();
+                         if (svgEl) {
+                             svgEl.setAttribute('fill', color);
+                             svgEl.setAttribute('stroke', color);
+                         }
+                     } catch (e) { /* Ignore SVG access errors */ }
+                 });
+             }
+
              cursor.next();
+             noteIdx++;
         }
 
     } catch (err) {
-        console.error("Error updating note colors", err);
+        console.error("Coloring Error", err);
     }
 
-  }, [cursorIndex, isReady, noteColors]);
+  }, [cursorIndex, noteColors, isReady, isReady]); 
+  // Added isReady twice just to force update if needed, but dependency logic is sound.
 
   return (
-    <div className="w-full bg-white rounded-xl shadow-md p-4 overflow-hidden relative min-h-[300px]">
+    <div className="w-full bg-white rounded-xl shadow-md p-4 overflow-hidden relative min-h-[350px]">
         {!isReady && (
-            <div className="absolute inset-0 flex items-center justify-center text-slate-400">
-                Generating Score...
+            <div className="absolute inset-0 flex items-center justify-center text-slate-400 animate-pulse">
+                Loading Score...
             </div>
         )}
       <div ref={containerRef} className="w-full h-full" />

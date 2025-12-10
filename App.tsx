@@ -94,7 +94,7 @@ export default function App() {
     }));
 
     // Feedback Text
-    setFeedback(isCorrect ? "Good!" : "Oops!");
+    setFeedback(isCorrect ? "Correct!" : "Missed!");
 
     // Update Color Status for current index
     setNoteColors(prev => {
@@ -162,7 +162,7 @@ export default function App() {
             )}
             
             {!musicXml && (
-                <div className="bg-white rounded-xl shadow-md h-[300px] flex items-center justify-center text-slate-300 font-bold text-2xl border-2 border-dashed border-slate-200">
+                <div className="bg-white rounded-xl shadow-md h-[350px] flex items-center justify-center text-slate-300 font-bold text-2xl border-2 border-dashed border-slate-200">
                     Press Start to Generate Sheet Music
                 </div>
             )}
@@ -201,8 +201,12 @@ export default function App() {
             </div>
 
             {/* Feedback Text */}
-            <div className="bg-slate-800 text-white p-4 rounded-lg shadow-sm flex items-center justify-center min-h-[80px] text-center">
-                <p className="text-lg font-medium animate-pulse">{feedback}</p>
+            <div className={`p-4 rounded-lg shadow-sm flex items-center justify-center min-h-[80px] text-center transition-colors duration-300 ${
+                feedback === 'Correct!' ? 'bg-green-600 text-white' : 
+                feedback === 'Missed!' ? 'bg-rose-500 text-white' : 
+                'bg-slate-800 text-white'
+            }`}>
+                <p className="text-lg font-medium">{feedback}</p>
             </div>
 
         </div>
